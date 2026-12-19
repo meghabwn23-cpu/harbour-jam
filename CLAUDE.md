@@ -48,6 +48,8 @@ The script at the end of `index.html` has two halves, split by the `typeof docum
 
 **Saving.** `localStorage` key `harbour-jam` holds the current level and best scores. `window.claude.hot` keeps a game in progress when the hosted copy reloads, and is absent when the file is opened locally.
 
-## Hosted copy
+## Hosted copies
 
-The game is also hosted as a private claude.ai artifact: https://claude.ai/artifact/CsSLmHwLmVYQCXxkhMrQsc. Pushing to GitHub does not update it, so republish `index.html` to that same artifact after changing the game. Artifacts run in a sandbox: `alert`/`confirm`/`prompt` and requests to other hosts do not work there. Keep the `claude:search` meta description accurate when features change.
+The repository is public, and GitHub Pages serves `main` at https://meghabwn23-cpu.github.io/harbour-jam/. Every push to `main` goes live there, so only push a working game.
+
+The game is also hosted as a private claude.ai artifact: https://claude.ai/artifact/CsSLmHwLmVYQCXxkhMrQsc. Pushing to GitHub does not update the artifact, so republish `index.html` to that same artifact after changing the game. Artifacts run in a sandbox: `alert`/`confirm`/`prompt` and requests to other hosts do not work there. Keep the `claude:search` meta description accurate when features change.
