@@ -20,6 +20,17 @@ There is no test suite or linter. After changing levels, `parse`, `range` or `so
 
 To check one level, replace `T.LEVELS.map` with `T.LEVELS.slice(4,5).map` (here, level 5; it prints as `1:`).
 
+## Saving work to Git and GitHub
+
+Commit and push regularly while working, so that no work is ever lost and any earlier version can be restored. This is standing permission: do not ask before each commit or push.
+
+- Commit each working change as soon as it is finished, and push to `origin main` straight after. Do not save up several changes for the end of a session.
+- For larger work, commit and push at each step that leaves the game playable.
+- Keep each commit to one change, with a short message that says what it does, such as `Add level timer` or `Fix undo after a win`.
+- Before ending a session, run `git status -sb` and make sure nothing is uncommitted or unpushed.
+- If a push fails, say so and fix it. Work that is only on the laptop is not backed up.
+- To go back to an earlier version, use `git revert` so the history is kept. Ask before force-pushing or discarding uncommitted work.
+
 ## Architecture
 
 The script at the end of `index.html` has two halves, split by the `typeof document==='undefined'` line:
