@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Harbour Jam</title>
+<meta name="claude:search" content="Harbour Jam is a sliding block puzzle game like Rush Hour or Unblock Me. The player slides boats around a crowded harbour seen from above to clear a path for a red tugboat to reach the open sea. It has 20 levels of rising difficulty, with undo, restart, hints and saved best scores, drawn in teal water and pale stone.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--sea:#0b5a66;--deep:#07434d;--stone:#e9e2d3;--ink:#f4fbfa;--red:#e03a2b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--sea);color:var(--ink);font:16px/1.5 Saira,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1120px;margin:auto;padding:20px 16px 32px;display:grid;gap:20px 32px}
+h1{font:400 clamp(34px,6vw,52px)/1.05 "Saira Stencil One",Impact,sans-serif;margin:0}
+p{margin:6px 0 0;max-width:46ch}
+.board{position:relative;width:100%;max-width:min(100%,94vh);margin:auto}
+#sea{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
+.boat{cursor:grab;touch-action:none;outline:none}
+.boat:active{cursor:grabbing}
+.boat .ring{fill:none;stroke:none}
+.boat:focus-visible .ring,.boat.hint .ring{stroke:#fff;stroke-width:6}
+.boat.slide{transition:transform .16s ease-out}
+.boat.leave{transition:transform 1.1s ease-in}
+#ghost{fill:none;stroke:#fff;stroke-width:5;stroke-dasharray:14 10}
+#win{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center}
+#win[hidden]{display:none}
+#win div{background:var(--stone);color:#15333a;padding:22px 26px;border-radius:10px;box-shadow:0 10px 0 #0004}
+#win h2{font:400 30px/1.1 "Saira Stencil One",Impact,sans-serif;margin:0 0 4px}
+#win p{margin:0 0 14px}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+dt{font-size:14px}dd{margin:0;font:400 38px/1.1 "Saira Stencil One",Impact,sans-serif}
+button{font:600 16px Saira,system-ui,sans-serif;min-height:44px;border:0;border-radius:8px;padding:8px 16px;background:var(--stone);color:#15333a;cursor:pointer}
+button:hover{background:#fff}button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.go{background:var(--red);color:#fff}.go:hover{background:#c62f21}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#msg{min-height:3em;margin:12px 0}
+h3{font-size:16px;margin:0 0 8px}
+#levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:8px}
+#levels button{padding:0;background:var(--deep);color:var(--ink)}
+#levels .done{background:#7fc4bd;color:#07323a}
+#levels .best{background:var(--stone);color:#15333a}
+#levels [aria-current]{outline:3px solid var(--red);outline-offset:2px}
+small{display:block;margin-top:10px;font-size:14px}
+@media(min-width:700px){main{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:center;padding-top:28px}header{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.boat.slide,.boat.leave{transition:none}}
+</style></head><body><main>
+<header><h1>Harbour Jam</h1><p>Slide the boats aside and get the red tug out to open sea. Boats only move forwards and backwards.</p></header>
+<div class="board"><svg id="sea" viewBox="-50 -50 760 700" role="group" aria-label="Harbour puzzle board">
+<defs><linearGradient id="w" x2="0" y2="1"><stop stop-color="#2a9aa0"/><stop offset="1" stop-color="#157983"/></linearGradient></defs>
+<rect x="-50" y="-50" width="760" height="700" rx="22" fill="#127380"/>
+<path d="M-28-50H628a22 22 0 0 1 22 22V200H600V0H0V600H600V300H650V628a22 22 0 0 1-22 22H-28a22 22 0 0 1-22-22V-28a22 22 0 0 1 22-22Z" fill="#e9e2d3"/>
+<rect width="600" height="600" fill="url(#w)"/><rect x="598" y="200" width="54" height="100" fill="#218b93"/>
+<path d="M0 0H600V14H14V600H0Z" fill="#0a4c57" opacity=".55"/>
+<g id="decor"></g><g id="boats"></g><rect id="ghost" rx="26" visibility="hidden"/>
+</svg><div id="win" hidden><div><h2 id="wt"></h2><p id="wp"></p><button class="go" id="next"></button></div></div></div>
+<section><dl><div><dt>Moves</dt><dd id="mv">0</dd></div><div><dt>Fewest possible</dt><dd id="par"></dd></div><div><dt>Your best</dt><dd id="bst"></dd></div></dl>
+<div class="row"><button id="undo">Undo</button><button id="reset">Restart</button><button id="hint">Hint</button></div>
+<p id="msg" aria-live="polite"></p>
+<h3>Levels</h3><div id="levels"></div><small>Pale teal means solved. Stone means solved in the fewest moves.</small></section>
+</main><script>{
+// Each level: fewest moves, then the 6x6 grid. A is the red tug.
+const LEVELS=`3 .....CH.EE.CHAA.BJ.D..BJ.D.FF.IIGGG.
+4 .DDBK...GBK.AAG..H.JFFEH.JCCE.III.E.
+5 .E....JE.GG.JAA.BFCC.IBF...IB..DD.HH
+6 ...DG.BB.DG.AA.D.....EEEFFHH.I...CCI
+7 II..C...DDCFAA..CF.B..HHGBE...G.EJJ.
+8 J.CII.J.CEG.AAKEGF..KBGF.HHB.....DDD
+8 ...GGJ...DDJCAA.BJC.H.B.IIHFFFEE....
+9 GG....FFH.IEAAH.IE..HD.E...DBB...CCC
+10 JJJ.FG..HIFGAAHI..DD...B..C..B..CEEB
+11 F.KKJJF..I.E.AAIHEGC.IHEGC..DD..BB..
+11 ..GG.B..F..BAAF.C.D.F.CEDHH.CE......
+12 .GEEJ..G.CJ..AACI...DDIB...F.BHHHF..
+13 L.IIGCL.BFGCAABFK..EEEKD.HHH.DJJJ...
+14 GGG.....D..JAAD.HJCBBIHKC.EIHK..EIFF
+15 ...III....D.AAC.DHE.CFDHEBCFGG.BJJ..
+16 IIGG....E...AAEH.BK.EHJBKCC.JB.FFDD.
+17 .DDJ.HEEEJGHAAFJG...F.GI..C..I..CBB.
+18 ..BBB...F...AAFGJ...FGJDIEHHJDIECC..
+22 I.EE.HI.FD.HAAFDJ.BBBDJ..GGGC.....C.
+25 III.DKCCCLDKAA.LDEH.GFFEH.GBBB...JJ.`.split('\n').map(l=>{const[p,b]=l.split(' ');return{par:+p,b}});
+const parse=b=>[...new Set(b.replace(/\./g,''))].sort().map(c=>{const i=b.indexOf(c),len=b.split(c).length-1,v=b[i+6]===c&&b[i+1]!==c||len>1&&b.lastIndexOf(c)-i>=6;
+  return{v,len,line:v?i%6:i/6|0,pos:v?i/6|0:i%6}});
+const fill=(ps,s)=>{const g=new Uint8Array(36);ps.forEach((p,i)=>{for(let k=0;k<p.len;k++)g[p.v?(s[i]+k)*6+p.line:p.line*6+s[i]+k]=1});return g};
+const range=(ps,s,i)=>{const g=fill(ps,s),p=ps[i],at=c=>g[p.v?c*6+p.line:p.line*6+c];let a=s[i],b=s[i];while(a>0&&!at(a-1))a--;while(b+p.len<6&&!at(b+p.len))b++;return[a,b]};
+// Breadth-first search: the shortest way out from any position.
+const solve=(ps,start)=>{const from=new Map([[start.join(''),null]]);let q=[start];
+  while(q.length){const nx=[];for(const s of q){
+    if(s[0]===4){let k=s.join(''),path=[];while(from.get(k)){const f=from.get(k);path.unshift([f[1],f[2]]);k=f[0]}return path}
+    const k0=s.join('');for(let i=0;i<ps.length;i++){const[a,b]=range(ps,s,i);for(let c=a;c<=b;c++)if(c!==s[i]){const t=s.slice();t[i]=c;const k=t.join('');if(!from.has(k)){from.set(k,[k0,i,c]);nx.push(t)}}}}
+    q=nx}return null};
+if(typeof document==='undefined')globalThis.T={LEVELS,parse,solve};else{
+const $=i=>document.getElementById(i),KEY='harbour-jam';
+let save={lv:0,best:{}};try{save=Object.assign(save,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
+let ps,pos,hist,won,els;
+const NAMES=['yellow','blue','white','green','orange','navy','pink'],COL=['#f0c443','#3f7fc4','#f5f3ea','#4f9a63','#e88a3c','#2b4468','#e79aa6'];
+const hull=w=>`M16 20Q9 50 16 80Q${w*.5} 92 ${w-48} 82Q${w-18} 72 ${w-7} 50Q${w-18} 28 ${w-48} 18Q${w*.5} 8 16 20Z`;
+const inner=w=>`M26 29Q21 50 26 71Q${w*.5} 81 ${w-52} 72Q${w-30} 64 ${w-22} 50Q${w-30} 36 ${w-52} 28Q${w*.5} 19 26 29Z`;
+const barge=w=>`M18 14H${w-34}Q${w-8} 20 ${w-8} 50Q${w-8} 80 ${w-34} 86H18Q10 86 10 78V22Q10 14 18 14Z`;
+const slats=w=>{let o='';for(let x=44;x<w-45;x+=18)o+=`M${x} 27V73`;return`<path d="${o}" stroke="#a97848" stroke-width="2"/>`};
+const box=(x,y,w,h,c)=>`<rect x="${x+5}" y="${y+6}" width="${w}" height="${h}" rx="4" fill="#0003"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${c}"/>`;
+const art=(i,p)=>{const w=p.len*100,c=COL[(i-1)%7];
+  if(!i)return`<path d="${hull(w)}" fill="#e03a2b" stroke="#7c1710" stroke-width="5"/><path d="${inner(w)}" fill="#f0c9a0"/>`+[50,85,120].map(x=>`<circle cx="${x}" cy="13" r="8" fill="#26282b"/><circle cx="${x}" cy="87" r="8" fill="#26282b"/>`).join('')+box(62,30,66,40,'#fff')+`<path d="M112 34h12v32h-12z" fill="#2a6f86"/><circle cx="82" cy="50" r="13" fill="#26282b"/><circle cx="82" cy="50" r="7" fill="#e03a2b"/><circle cx="156" cy="50" r="6" fill="#7c1710"/>`;
+  if(p.len===3){
+    if(i%2)return`<path d="${barge(w)}" fill="${c}" stroke="#0005" stroke-width="4"/><path d="M60 24H262V76H60Z" fill="#0003"/>`+box(22,28,28,44,'#fff')+['#c7503f','#3f7fc4','#f0c443','#5aa39a'].map((k,n)=>box(66+n*49,27,42,46,k)+`<path d="M${76+n*49} 30v40m11-40v40m11-40v40" stroke="#0003" stroke-width="3"/>`).join('');
+    return`<path d="${hull(w)}" fill="${c}" stroke="#0005" stroke-width="4"/><path d="${inner(w)}" fill="#dcb07a"/>`+box(50,28,150,44,'#fdfcf6')+[62,86,110,134,158].map(x=>`<path d="M${x} 34h14v7h-14zM${x} 59h14v7h-14z" fill="#2a6f86"/>`).join('')+`<path d="M184 33h11v34h-11z" fill="#2a6f86"/><circle cx="126" cy="50" r="6" fill="${c}"/>`}
+  const base=`<path d="${hull(w)}" fill="${c}" stroke="#0005" stroke-width="4"/><path d="${inner(w)}" fill="#dcb07a"/>`;
+  if(i%3===0)return base+slats(w)+`<path d="M60 23h12v54H60zM108 23h12v54h-12z" fill="#8a5a30"/><path d="M50 4L98 44M50 96L98 56" stroke="#f3e3c4" stroke-width="5" stroke-linecap="round"/>`;
+  if(i%3===1)return base+slats(w)+`<path d="M58 56L150 56Q108 96 58 56Z" fill="#0003"/><path d="M50 49L152 50Q104 88 50 49Z" fill="#fff"/><path d="M46 50H156" stroke="#6b4526" stroke-width="5" stroke-linecap="round"/><circle cx="140" cy="50" r="6" fill="#6b4526"/>`;
+  return base+box(86,31,44,38,'#fff')+`<path d="M117 35h10v30h-10z" fill="#2a6f86"/><circle cx="52" cy="50" r="15" fill="none" stroke="#c7503f" stroke-width="7"/><path d="M52 33v8m0 18v8M35 50h8m18 0h8" stroke="#fff" stroke-width="7"/>`};
+const shape=(i,p)=>p.len===3&&i%2?barge(300):hull(p.len*100);
+const place=(i,x)=>{const p=ps[i];els[i].style.transform=p.v?`translate(${p.line*100}px,${x*100}px)`:`translate(${x*100}px,${p.line*100}px)`};
+const name=i=>i?`the ${NAMES[(i-1)%7]} ${ps[i].len===3?(i%2?'barge':'ferry'):['rowing boat','sailboat','fishing boat'][i%3]}`:'the red tug';
+const label=i=>els[i].setAttribute('aria-label',`${name(i)}, ${ps[i].v?'column '+(ps[i].line+1)+', row ':'row '+(ps[i].line+1)+', column '}${pos[i]+1}`);
+const clearHint=()=>{$('ghost').setAttribute('visibility','hidden');els.forEach(e=>e.classList.remove('hint'))};
+const stats=()=>{const L=LEVELS[save.lv],b=save.best[save.lv];$('mv').textContent=hist.length;$('par').textContent=L.par;$('bst').textContent=b||'–';$('undo').disabled=$('reset').disabled=!hist.length||won;$('hint').disabled=won;
+  $('levels').innerHTML=LEVELS.map((l,i)=>{const s=save.best[i],k=!s?'':s<=l.par?'best':'done';return`<button data-l="${i}" class="${k}" ${i===save.lv?'aria-current="true"':''} aria-label="Level ${i+1}${s?', solved in '+s:''}">${i+1}</button>`}).join('')};
+const finish=()=>{won=true;const n=hist.length,par=LEVELS[save.lv].par,last=save.lv===LEVELS.length-1;save.best[save.lv]=Math.min(n,save.best[save.lv]||1e9);store();
+  els[0].classList.remove('slide');els[0].classList.add('leave');place(0,7.6);
+  $('wt').textContent=n<=par?'Perfect escape':'Out to sea';$('wp').textContent=`${n} moves. `+(n<=par?'That is the fewest possible.':`It can be done in ${par}.`);$('next').textContent=last?'Back to level 1':'Next level';
+  const at=save.lv;setTimeout(()=>{if(won&&save.lv===at){$('win').hidden=false;$('next').focus({preventScroll:true})}},900)};
+const commit=(i,to)=>{els[i].classList.add('slide');place(i,to);if(to===pos[i])return;
+  const l=hist[hist.length-1];if(l&&l[0]===i){l[2]=to;if(l[1]===to)hist.pop()}else hist.push([i,pos[i],to]);
+  pos[i]=to;label(i);clearHint();$('msg').textContent='';if(!i&&to===4)finish();stats()};
+const load=(lv,h)=>{save.lv=lv;store();ps=parse(LEVELS[lv].b);pos=ps.map(p=>p.pos);hist=[];won=false;$('win').hidden=true;$('msg').textContent='Drag a boat, or press Tab to pick one and use the arrow keys.';
+  for(const[i,a,b]of h||[]){hist.push([i,a,b]);pos[i]=b}
+  $('boats').innerHTML=ps.map((p,i)=>{const w=p.len*100,flip=i&&i%4>1,t=p.v?(flip?`translate(0 ${w}) rotate(-90)`:'translate(100 0) rotate(90)'):(flip?`translate(${w} 100) rotate(180)`:'');
+    return`<g class="boat" data-i="${i}" tabindex="0" role="button"><rect width="${p.v?100:w}" height="${p.v?w:100}" fill="transparent"/><g transform="translate(7 10)"><path d="${shape(i,p)}" transform="${t}" fill="#06404a" opacity=".45"/></g><g transform="${t}">${art(i,p)}</g><rect class="ring" x="4" y="4" width="${(p.v?100:w)-8}" height="${(p.v?w:100)-8}" rx="26"/></g>`}).join('');
+  els=[...$('boats').children];els.forEach((e,i)=>{place(i,pos[i]);label(i)});clearHint();if(pos[0]===4)finish();stats()};
+let ripples='';for(let n=0;n<26;n++){const x=30+n*137%520,y=40+n*89%530;ripples+=`M${x} ${y}q12-9 24 0t24 0`}
+let stones='';for(let x=0;x<=600;x+=60)stones+=`M${x}-50V0M${x} 600V650`;for(let y=30;y<600;y+=60){stones+=`M-50 ${y}H0`;if(y<190||y>310)stones+=`M600 ${y}H650`}
+$('decor').innerHTML=`<path d="${stones}" stroke="#c8bda6" stroke-width="3"/><path d="${ripples}" fill="none" stroke="#8fd6d2" stroke-width="3" stroke-linecap="round" opacity=".4"/>`+[[-25,120],[-25,420],[150,-25],[450,-25],[150,625],[450,625],[625,90],[625,480]].map(([x,y])=>`<circle cx="${x+4}" cy="${y+5}" r="13" fill="#0003"/><circle cx="${x}" cy="${y}" r="13" fill="#39474b"/><circle cx="${x-3}" cy="${y-3}" r="6" fill="#6d7f83"/>`).join('')+`<circle cx="678" cy="190" r="14" fill="#e03a2b"/><circle cx="678" cy="190" r="5" fill="#fff"/><circle cx="678" cy="310" r="14" fill="#e03a2b"/><circle cx="678" cy="310" r="5" fill="#fff"/><path d="M664 232l20 18-20 18" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`;
+let drag=null;
+$('boats').addEventListener('pointerdown',e=>{const g=e.target.closest('.boat');if(!g||won||drag||e.button)return;const i=+g.dataset.i;drag={i,id:e.pointerId,x:e.clientX,y:e.clientY,r:range(ps,pos,i),at:pos[i],k:$('sea').getScreenCTM().a*100};g.classList.remove('slide');g.setPointerCapture(e.pointerId)});
+$('boats').addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const d=(ps[drag.i].v?e.clientY-drag.y:e.clientX-drag.x)/drag.k;drag.at=Math.max(drag.r[0],Math.min(drag.r[1],pos[drag.i]+d));place(drag.i,drag.at)});
+const drop=e=>{if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;commit(d.i,e.type==='pointercancel'?pos[d.i]:Math.round(d.at))};
+$('boats').addEventListener('pointerup',drop);$('boats').addEventListener('pointercancel',drop);
+$('boats').addEventListener('keydown',e=>{const g=e.target.closest('.boat');if(!g||won||drag)return;const i=+g.dataset.i,d=(ps[i].v?{ArrowUp:-1,ArrowDown:1}:{ArrowLeft:-1,ArrowRight:1})[e.key];if(!e.key.startsWith('Arrow'))return;e.preventDefault();if(!d)return;const[a,b]=range(ps,pos,i),t=pos[i]+d;if(t>=a&&t<=b)commit(i,t)});
+$('undo').onclick=()=>{if(won||drag||!hist.length)return;const[i,a]=hist.pop();pos[i]=a;els[i].classList.add('slide');place(i,a);label(i);clearHint();$('msg').textContent='';stats()};
+$('reset').onclick=()=>{if(!drag)load(save.lv)};
+$('hint').onclick=()=>{if(won||drag)return;const path=solve(ps,pos),[i,to]=path[0],p=ps[i],n=Math.abs(to-pos[i]);clearHint();els[i].classList.add('hint');const g=$('ghost'),A={x:(p.v?p.line:to)*100+6,y:(p.v?to:p.line)*100+6,width:(p.v?1:p.len)*100-12,height:(p.v?p.len:1)*100-12,visibility:'visible'};for(const k in A)g.setAttribute(k,A[k]);
+  $('msg').textContent=`Slide ${name(i)} ${n} ${n>1?'spaces':'space'} ${p.v?(to<pos[i]?'up':'down'):(to<pos[i]?'left':'right')}. ${path.length} ${path.length>1?'moves':'move'} to go from here.`};
+$('levels').onclick=e=>{const b=e.target.closest('button');if(b&&!drag)load(+b.dataset.l)};
+$('next').onclick=()=>load((save.lv+1)%LEVELS.length);
+const start=d=>load(LEVELS[d&&d.lv]?d.lv:LEVELS[save.lv]?save.lv:0,d&&d.hist);
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>({lv:save.lv,hist}));
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
+}}</script></body></html>
