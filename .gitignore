@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Secrets and local settings
+.env
+.env.*
+.claude/settings.local.json
+
+# Dependencies and logs
+node_modules/
+*.log
