@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Harbour Jam</title>
-<meta name="claude:search" content="Harbour Jam is a sliding block puzzle game like Rush Hour or Unblock Me. The player slides boats around a crowded harbour seen from above to clear a path for a red tugboat to reach the open sea. It has 20 levels of rising difficulty, with undo, restart, a limited number of hints per level, a move limit and countdown timer on each level, levels that unlock in order, and saved best scores, drawn in teal water and pale stone.">
+<meta name="claude:search" content="Harbour Jam is a sliding block puzzle game like Rush Hour or Unblock Me. The player slides boats around a crowded harbour seen from above to clear a path for a red tugboat to reach the open sea. It has 20 levels of rising difficulty, with undo, restart, a limited number of hints per level, a move limit and countdown timer on each level, levels that unlock in order, sound effects that can be switched off, and saved best scores, drawn in teal water and pale stone.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;600&display=swap">
 <style>
@@ -53,7 +53,7 @@ small{display:block;margin-top:10px;font-size:14px}
 <g id="decor"></g><g id="boats"></g><rect id="ghost" rx="26" visibility="hidden"/>
 </svg><div id="win" hidden><div><h2 id="wt"></h2><p id="wp"></p><button class="go" id="next"></button></div></div></div>
 <section><dl><div><dt>Moves</dt><dd id="mv">0</dd></div><div><dt>Fewest possible</dt><dd id="par"></dd></div><div><dt>Your best</dt><dd id="bst"></dd></div><div><dt>Time left</dt><dd id="tm"></dd></div><div><dt>Hints left</dt><dd id="hl"></dd></div></dl>
-<div class="row"><button id="undo">Undo</button><button id="reset">Restart</button><button id="hint">Hint</button></div>
+<div class="row"><button id="undo">Undo</button><button id="reset">Restart</button><button id="hint">Hint</button><button id="snd"></button></div>
 <p id="msg" aria-live="polite"></p>
 <h3>Levels</h3><div id="levels"></div><small>Pale teal means solved. Stone means solved in the fewest moves. Faded levels are locked until you solve the one before.</small></section>
 </main><script>{
@@ -98,7 +98,22 @@ const HINTS=3,limit=lv=>Math.max(LEVELS[lv].par*2,LEVELS[lv].par+8),secs=lv=>Mat
 const isOpen=i=>!i||!!save.best[i-1]||!!save.best[i];
 const fmt=s=>`${s/60|0}:${String(s%60).padStart(2,'0')}`;
 const stopTimer=()=>{clearInterval(timer);timer=null};
-const startTimer=()=>{if(timer||won)return;timer=setInterval(()=>{left=Math.max(0,left-1);$('tm').textContent=fmt(left);if(!left)fail('time')},1000)};
+// Sound effects, made in code with the Web Audio API so there are no sound files.
+const sfx=(()=>{let ac=null,nb=null;
+  const ctx=()=>{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ac=new A();nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}if(ac.state==='suspended')ac.resume();return ac};
+  const env=(c,t,dur,vol)=>{const g=c.createGain();g.gain.setValueAtTime(1e-4,t);g.gain.exponentialRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(1e-4,t+dur);g.connect(c.destination);return g};
+  const tone=(c,t,f,dur,vol,type='sine',to=f)=>{const o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(to!==f)o.frequency.exponentialRampToValueAtTime(to,t+dur);o.connect(env(c,t,dur,vol));o.start(t);o.stop(t+dur+.05)};
+  const wash=(c,t,dur,vol,f,to)=>{const s=c.createBufferSource(),b=c.createBiquadFilter();s.buffer=nb;b.type='bandpass';b.Q.value=1.2;b.frequency.setValueAtTime(f,t);b.frequency.exponentialRampToValueAtTime(to,t+dur);s.connect(b);b.connect(env(c,t,dur,vol));s.start(t);s.stop(t+dur+.05)};
+  const S={
+    slide:(c,t)=>{wash(c,t,.22,.35,500,1400);tone(c,t+.12,150,.12,.25,'triangle',95)},
+    undo:(c,t)=>wash(c,t,.18,.25,1300,500),
+    hint:(c,t)=>{tone(c,t,880,.25,.12);tone(c,t+.12,1320,.35,.1)},
+    tick:(c,t)=>tone(c,t,1200,.05,.06,'square'),
+    win:(c,t)=>{tone(c,t,147,.7,.07,'sawtooth');tone(c,t,220,.7,.06,'sawtooth');[523,659,784,1047].forEach((f,n)=>tone(c,t+.75+n*.11,f,.5,.14))},
+    lose:(c,t)=>{tone(c,t,330,.4,.15,'triangle',220);tone(c,t+.35,247,.7,.15,'triangle',123)}};
+  return k=>{if(save.mute)return;try{const c=ctx();if(c)S[k](c,c.currentTime+.01)}catch(e){}}})();
+const showSnd=()=>{$('snd').textContent=save.mute?'Sound off':'Sound on'};
+const startTimer=()=>{if(timer||won)return;timer=setInterval(()=>{left=Math.max(0,left-1);$('tm').textContent=fmt(left);if(!left)fail('time');else if(left<=10)sfx('tick')},1000)};
 const NAMES=['yellow','blue','white','green','orange','navy','pink'],COL=['#f0c443','#3f7fc4','#f5f3ea','#4f9a63','#e88a3c','#2b4468','#e79aa6'];
 const hull=w=>`M16 20Q9 50 16 80Q${w*.5} 92 ${w-48} 82Q${w-18} 72 ${w-7} 50Q${w-18} 28 ${w-48} 18Q${w*.5} 8 16 20Z`;
 const inner=w=>`M26 29Q21 50 26 71Q${w*.5} 81 ${w-52} 72Q${w-30} 64 ${w-22} 50Q${w-30} 36 ${w-52} 28Q${w*.5} 19 26 29Z`;
@@ -121,12 +136,12 @@ const label=i=>els[i].setAttribute('aria-label',`${name(i)}, ${ps[i].v?'column '
 const clearHint=()=>{$('ghost').setAttribute('visibility','hidden');els.forEach(e=>e.classList.remove('hint'))};
 const stats=()=>{const L=LEVELS[save.lv],b=save.best[save.lv];const hl=HINTS-(save.hints[save.lv]||0);$('mv').textContent=`${hist.length}/${limit(save.lv)}`;$('par').textContent=L.par;$('bst').textContent=b||'–';$('tm').textContent=fmt(left);$('hl').textContent=hl;$('undo').disabled=!hist.length||won;$('reset').disabled=!failed&&(!hist.length||won);$('hint').disabled=won||hl<1;
   $('levels').innerHTML=LEVELS.map((l,i)=>{const s=save.best[i],k=!s?'':s<=l.par?'best':'done';return`<button data-l="${i}" class="${k}" ${i===save.lv?'aria-current="true"':''} ${isOpen(i)?'':'disabled'} aria-label="Level ${i+1}${s?', solved in '+s:''}${isOpen(i)?'':', locked'}">${i+1}</button>`}).join('')};
-const finish=()=>{won=true;stopTimer();const n=hist.length,par=LEVELS[save.lv].par,last=save.lv===LEVELS.length-1;save.best[save.lv]=Math.min(n,save.best[save.lv]||1e9);save.hints[save.lv]=0;store();
+const finish=()=>{won=true;stopTimer();sfx('win');const n=hist.length,par=LEVELS[save.lv].par,last=save.lv===LEVELS.length-1;save.best[save.lv]=Math.min(n,save.best[save.lv]||1e9);save.hints[save.lv]=0;store();
   els[0].classList.remove('slide');els[0].classList.add('leave');place(0,7.6);
   $('wt').textContent=n<=par&&!hinted?'Perfect escape':'Out to sea';$('wp').textContent=`${n} moves. `+(n<=par?(hinted?'The fewest possible, but with a hint.':'That is the fewest possible.'):`It can be done in ${par}.`);$('next').textContent=last?'Back to level 1':'Next level';
   const at=save.lv;setTimeout(()=>{if(won&&save.lv===at){$('win').hidden=false;$('next').focus({preventScroll:true})}},900)};
-const fail=kind=>{won=failed=true;stopTimer();clearHint();$('wt').textContent=kind==='time'?'Time is up':'Out of moves';$('wp').textContent=kind==='time'?'The tug did not reach open sea in time.':`You used all ${limit(save.lv)} moves.`;$('next').textContent='Try again';$('win').hidden=false;$('next').focus({preventScroll:true});stats()};
-const commit=(i,to)=>{els[i].classList.add('slide');place(i,to);if(to===pos[i])return;startTimer();
+const fail=kind=>{won=failed=true;stopTimer();sfx('lose');clearHint();$('wt').textContent=kind==='time'?'Time is up':'Out of moves';$('wp').textContent=kind==='time'?'The tug did not reach open sea in time.':`You used all ${limit(save.lv)} moves.`;$('next').textContent='Try again';$('win').hidden=false;$('next').focus({preventScroll:true});stats()};
+const commit=(i,to)=>{els[i].classList.add('slide');place(i,to);if(to===pos[i])return;startTimer();sfx('slide');
   const l=hist[hist.length-1];if(l&&l[0]===i){l[2]=to;if(l[1]===to)hist.pop()}else hist.push([i,pos[i],to]);
   pos[i]=to;label(i);clearHint();$('msg').textContent='';if(!i&&to===4)finish();else if(hist.length>=limit(save.lv))fail('moves');stats()};
 const load=(lv,h)=>{stopTimer();save.lv=lv;store();ps=parse(LEVELS[lv].b);pos=ps.map(p=>p.pos);hist=[];won=failed=hinted=false;left=secs(lv);$('win').hidden=true;$('msg').textContent=`Get out within ${limit(lv)} moves and ${fmt(left)}. The clock starts on your first move. Drag a boat, or press Tab to pick one and use the arrow keys.`;
@@ -143,9 +158,10 @@ $('boats').addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)re
 const drop=e=>{if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;commit(d.i,e.type==='pointercancel'?pos[d.i]:Math.round(d.at))};
 $('boats').addEventListener('pointerup',drop);$('boats').addEventListener('pointercancel',drop);
 $('boats').addEventListener('keydown',e=>{const g=e.target.closest('.boat');if(!g||won||drag)return;const i=+g.dataset.i,d=(ps[i].v?{ArrowUp:-1,ArrowDown:1}:{ArrowLeft:-1,ArrowRight:1})[e.key];if(!e.key.startsWith('Arrow'))return;e.preventDefault();if(!d)return;const[a,b]=range(ps,pos,i),t=pos[i]+d;if(t>=a&&t<=b)commit(i,t)});
-$('undo').onclick=()=>{if(won||drag||!hist.length)return;const[i,a]=hist.pop();pos[i]=a;els[i].classList.add('slide');place(i,a);label(i);clearHint();$('msg').textContent='';stats()};
+$('undo').onclick=()=>{if(won||drag||!hist.length)return;const[i,a]=hist.pop();sfx('undo');pos[i]=a;els[i].classList.add('slide');place(i,a);label(i);clearHint();$('msg').textContent='';stats()};
+$('snd').onclick=()=>{save.mute=!save.mute;store();showSnd();sfx('hint')};showSnd();
 $('reset').onclick=()=>{if(!drag)load(save.lv)};
-$('hint').onclick=()=>{if(won||drag)return;const used=save.hints[save.lv]||0;if(used>=HINTS){$('msg').textContent='No hints left on this level. Solve it to get them back.';return}save.hints[save.lv]=used+1;hinted=true;store();stats();const path=solve(ps,pos),[i,to]=path[0],p=ps[i],n=Math.abs(to-pos[i]);clearHint();els[i].classList.add('hint');const g=$('ghost'),A={x:(p.v?p.line:to)*100+6,y:(p.v?to:p.line)*100+6,width:(p.v?1:p.len)*100-12,height:(p.v?p.len:1)*100-12,visibility:'visible'};for(const k in A)g.setAttribute(k,A[k]);
+$('hint').onclick=()=>{if(won||drag)return;const used=save.hints[save.lv]||0;if(used>=HINTS){$('msg').textContent='No hints left on this level. Solve it to get them back.';return}save.hints[save.lv]=used+1;hinted=true;store();sfx('hint');stats();const path=solve(ps,pos),[i,to]=path[0],p=ps[i],n=Math.abs(to-pos[i]);clearHint();els[i].classList.add('hint');const g=$('ghost'),A={x:(p.v?p.line:to)*100+6,y:(p.v?to:p.line)*100+6,width:(p.v?1:p.len)*100-12,height:(p.v?p.len:1)*100-12,visibility:'visible'};for(const k in A)g.setAttribute(k,A[k]);
   $('msg').textContent=`Slide ${name(i)} ${n} ${n>1?'spaces':'space'} ${p.v?(to<pos[i]?'up':'down'):(to<pos[i]?'left':'right')}. ${path.length} ${path.length>1?'moves':'move'} to go from here.`};
 $('levels').onclick=e=>{const b=e.target.closest('button');if(b&&!drag&&isOpen(+b.dataset.l))load(+b.dataset.l)};
 $('next').onclick=()=>load(failed?save.lv:(save.lv+1)%LEVELS.length);
