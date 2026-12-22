@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Harbour Jam</title>
-<meta name="claude:search" content="Harbour Jam is a sliding block puzzle game like Rush Hour or Unblock Me. The player slides boats around a crowded harbour seen from above to clear a path for a red tugboat to reach the open sea. It has 20 levels of rising difficulty, with undo, restart, hints and saved best scores, drawn in teal water and pale stone.">
+<meta name="claude:search" content="Harbour Jam is a sliding block puzzle game like Rush Hour or Unblock Me. The player slides boats around a crowded harbour seen from above to clear a path for a red tugboat to reach the open sea. It has 20 levels of rising difficulty, with undo, restart, a limited number of hints per level, a move limit and countdown timer on each level, levels that unlock in order, and saved best scores, drawn in teal water and pale stone.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;600&display=swap">
 <style>
@@ -43,7 +43,7 @@ small{display:block;margin-top:10px;font-size:14px}
 @media(min-width:700px){main{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:center;padding-top:28px}header{grid-column:1/-1}}
 @media(prefers-reduced-motion:reduce){.boat.slide,.boat.leave{transition:none}}
 </style></head><body><main>
-<header><h1>Harbour Jam</h1><p>Slide the boats aside and get the red tug out to open sea. Boats only move forwards and backwards.</p></header>
+<header><h1>Harbour Jam</h1><p>Slide the boats aside and get the red tug out to open sea. Boats only move forwards and backwards. Beat each level within its move limit and time limit to unlock the next.</p></header>
 <div class="board"><svg id="sea" viewBox="-50 -50 760 700" role="group" aria-label="Harbour puzzle board">
 <defs><linearGradient id="w" x2="0" y2="1"><stop stop-color="#2a9aa0"/><stop offset="1" stop-color="#157983"/></linearGradient></defs>
 <rect x="-50" y="-50" width="760" height="700" rx="22" fill="#127380"/>
@@ -52,10 +52,10 @@ small{display:block;margin-top:10px;font-size:14px}
 <path d="M0 0H600V14H14V600H0Z" fill="#0a4c57" opacity=".55"/>
 <g id="decor"></g><g id="boats"></g><rect id="ghost" rx="26" visibility="hidden"/>
 </svg><div id="win" hidden><div><h2 id="wt"></h2><p id="wp"></p><button class="go" id="next"></button></div></div></div>
-<section><dl><div><dt>Moves</dt><dd id="mv">0</dd></div><div><dt>Fewest possible</dt><dd id="par"></dd></div><div><dt>Your best</dt><dd id="bst"></dd></div></dl>
+<section><dl><div><dt>Moves</dt><dd id="mv">0</dd></div><div><dt>Fewest possible</dt><dd id="par"></dd></div><div><dt>Your best</dt><dd id="bst"></dd></div><div><dt>Time left</dt><dd id="tm"></dd></div><div><dt>Hints left</dt><dd id="hl"></dd></div></dl>
 <div class="row"><button id="undo">Undo</button><button id="reset">Restart</button><button id="hint">Hint</button></div>
 <p id="msg" aria-live="polite"></p>
-<h3>Levels</h3><div id="levels"></div><small>Pale teal means solved. Stone means solved in the fewest moves.</small></section>
+<h3>Levels</h3><div id="levels"></div><small>Pale teal means solved. Stone means solved in the fewest moves. Faded levels are locked until you solve the one before.</small></section>
 </main><script>{
 // Each level: fewest moves, then the 6x6 grid. A is the red tug.
 const LEVELS=`3 .....CH.EE.CHAA.BJ.D..BJ.D.FF.IIGGG.
@@ -90,9 +90,15 @@ const solve=(ps,start)=>{const from=new Map([[start.join(''),null]]);let q=[star
     q=nx}return null};
 if(typeof document==='undefined')globalThis.T={LEVELS,parse,solve};else{
 const $=i=>document.getElementById(i),KEY='harbour-jam';
-let save={lv:0,best:{}};try{save=Object.assign(save,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+let save={lv:0,best:{},hints:{}};try{save=Object.assign(save,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
-let ps,pos,hist,won,els;
+let ps,pos,hist,won,els,failed=false,hinted=false,left=0,timer=null;
+if(!save.hints||typeof save.hints!=='object')save.hints={};
+const HINTS=3,limit=lv=>Math.max(LEVELS[lv].par*2,LEVELS[lv].par+8),secs=lv=>Math.max(60,LEVELS[lv].par*12);
+const isOpen=i=>!i||!!save.best[i-1]||!!save.best[i];
+const fmt=s=>`${s/60|0}:${String(s%60).padStart(2,'0')}`;
+const stopTimer=()=>{clearInterval(timer);timer=null};
+const startTimer=()=>{if(timer||won)return;timer=setInterval(()=>{left=Math.max(0,left-1);$('tm').textContent=fmt(left);if(!left)fail('time')},1000)};
 const NAMES=['yellow','blue','white','green','orange','navy','pink'],COL=['#f0c443','#3f7fc4','#f5f3ea','#4f9a63','#e88a3c','#2b4468','#e79aa6'];
 const hull=w=>`M16 20Q9 50 16 80Q${w*.5} 92 ${w-48} 82Q${w-18} 72 ${w-7} 50Q${w-18} 28 ${w-48} 18Q${w*.5} 8 16 20Z`;
 const inner=w=>`M26 29Q21 50 26 71Q${w*.5} 81 ${w-52} 72Q${w-30} 64 ${w-22} 50Q${w-30} 36 ${w-52} 28Q${w*.5} 19 26 29Z`;
@@ -113,16 +119,17 @@ const place=(i,x)=>{const p=ps[i];els[i].style.transform=p.v?`translate(${p.line
 const name=i=>i?`the ${NAMES[(i-1)%7]} ${ps[i].len===3?(i%2?'barge':'ferry'):['rowing boat','sailboat','fishing boat'][i%3]}`:'the red tug';
 const label=i=>els[i].setAttribute('aria-label',`${name(i)}, ${ps[i].v?'column '+(ps[i].line+1)+', row ':'row '+(ps[i].line+1)+', column '}${pos[i]+1}`);
 const clearHint=()=>{$('ghost').setAttribute('visibility','hidden');els.forEach(e=>e.classList.remove('hint'))};
-const stats=()=>{const L=LEVELS[save.lv],b=save.best[save.lv];$('mv').textContent=hist.length;$('par').textContent=L.par;$('bst').textContent=b||'–';$('undo').disabled=$('reset').disabled=!hist.length||won;$('hint').disabled=won;
-  $('levels').innerHTML=LEVELS.map((l,i)=>{const s=save.best[i],k=!s?'':s<=l.par?'best':'done';return`<button data-l="${i}" class="${k}" ${i===save.lv?'aria-current="true"':''} aria-label="Level ${i+1}${s?', solved in '+s:''}">${i+1}</button>`}).join('')};
-const finish=()=>{won=true;const n=hist.length,par=LEVELS[save.lv].par,last=save.lv===LEVELS.length-1;save.best[save.lv]=Math.min(n,save.best[save.lv]||1e9);store();
+const stats=()=>{const L=LEVELS[save.lv],b=save.best[save.lv];const hl=HINTS-(save.hints[save.lv]||0);$('mv').textContent=`${hist.length}/${limit(save.lv)}`;$('par').textContent=L.par;$('bst').textContent=b||'–';$('tm').textContent=fmt(left);$('hl').textContent=hl;$('undo').disabled=!hist.length||won;$('reset').disabled=!failed&&(!hist.length||won);$('hint').disabled=won||hl<1;
+  $('levels').innerHTML=LEVELS.map((l,i)=>{const s=save.best[i],k=!s?'':s<=l.par?'best':'done';return`<button data-l="${i}" class="${k}" ${i===save.lv?'aria-current="true"':''} ${isOpen(i)?'':'disabled'} aria-label="Level ${i+1}${s?', solved in '+s:''}${isOpen(i)?'':', locked'}">${i+1}</button>`}).join('')};
+const finish=()=>{won=true;stopTimer();const n=hist.length,par=LEVELS[save.lv].par,last=save.lv===LEVELS.length-1;save.best[save.lv]=Math.min(n,save.best[save.lv]||1e9);save.hints[save.lv]=0;store();
   els[0].classList.remove('slide');els[0].classList.add('leave');place(0,7.6);
-  $('wt').textContent=n<=par?'Perfect escape':'Out to sea';$('wp').textContent=`${n} moves. `+(n<=par?'That is the fewest possible.':`It can be done in ${par}.`);$('next').textContent=last?'Back to level 1':'Next level';
+  $('wt').textContent=n<=par&&!hinted?'Perfect escape':'Out to sea';$('wp').textContent=`${n} moves. `+(n<=par?(hinted?'The fewest possible, but with a hint.':'That is the fewest possible.'):`It can be done in ${par}.`);$('next').textContent=last?'Back to level 1':'Next level';
   const at=save.lv;setTimeout(()=>{if(won&&save.lv===at){$('win').hidden=false;$('next').focus({preventScroll:true})}},900)};
-const commit=(i,to)=>{els[i].classList.add('slide');place(i,to);if(to===pos[i])return;
+const fail=kind=>{won=failed=true;stopTimer();clearHint();$('wt').textContent=kind==='time'?'Time is up':'Out of moves';$('wp').textContent=kind==='time'?'The tug did not reach open sea in time.':`You used all ${limit(save.lv)} moves.`;$('next').textContent='Try again';$('win').hidden=false;$('next').focus({preventScroll:true});stats()};
+const commit=(i,to)=>{els[i].classList.add('slide');place(i,to);if(to===pos[i])return;startTimer();
   const l=hist[hist.length-1];if(l&&l[0]===i){l[2]=to;if(l[1]===to)hist.pop()}else hist.push([i,pos[i],to]);
-  pos[i]=to;label(i);clearHint();$('msg').textContent='';if(!i&&to===4)finish();stats()};
-const load=(lv,h)=>{save.lv=lv;store();ps=parse(LEVELS[lv].b);pos=ps.map(p=>p.pos);hist=[];won=false;$('win').hidden=true;$('msg').textContent='Drag a boat, or press Tab to pick one and use the arrow keys.';
+  pos[i]=to;label(i);clearHint();$('msg').textContent='';if(!i&&to===4)finish();else if(hist.length>=limit(save.lv))fail('moves');stats()};
+const load=(lv,h)=>{stopTimer();save.lv=lv;store();ps=parse(LEVELS[lv].b);pos=ps.map(p=>p.pos);hist=[];won=failed=hinted=false;left=secs(lv);$('win').hidden=true;$('msg').textContent=`Get out within ${limit(lv)} moves and ${fmt(left)}. The clock starts on your first move. Drag a boat, or press Tab to pick one and use the arrow keys.`;
   for(const[i,a,b]of h||[]){hist.push([i,a,b]);pos[i]=b}
   $('boats').innerHTML=ps.map((p,i)=>{const w=p.len*100,flip=i&&i%4>1,t=p.v?(flip?`translate(0 ${w}) rotate(-90)`:'translate(100 0) rotate(90)'):(flip?`translate(${w} 100) rotate(180)`:'');
     return`<g class="boat" data-i="${i}" tabindex="0" role="button"><rect width="${p.v?100:w}" height="${p.v?w:100}" fill="transparent"/><g transform="translate(7 10)"><path d="${shape(i,p)}" transform="${t}" fill="#06404a" opacity=".45"/></g><g transform="${t}">${art(i,p)}</g><rect class="ring" x="4" y="4" width="${(p.v?100:w)-8}" height="${(p.v?w:100)-8}" rx="26"/></g>`}).join('');
@@ -138,11 +145,11 @@ $('boats').addEventListener('pointerup',drop);$('boats').addEventListener('point
 $('boats').addEventListener('keydown',e=>{const g=e.target.closest('.boat');if(!g||won||drag)return;const i=+g.dataset.i,d=(ps[i].v?{ArrowUp:-1,ArrowDown:1}:{ArrowLeft:-1,ArrowRight:1})[e.key];if(!e.key.startsWith('Arrow'))return;e.preventDefault();if(!d)return;const[a,b]=range(ps,pos,i),t=pos[i]+d;if(t>=a&&t<=b)commit(i,t)});
 $('undo').onclick=()=>{if(won||drag||!hist.length)return;const[i,a]=hist.pop();pos[i]=a;els[i].classList.add('slide');place(i,a);label(i);clearHint();$('msg').textContent='';stats()};
 $('reset').onclick=()=>{if(!drag)load(save.lv)};
-$('hint').onclick=()=>{if(won||drag)return;const path=solve(ps,pos),[i,to]=path[0],p=ps[i],n=Math.abs(to-pos[i]);clearHint();els[i].classList.add('hint');const g=$('ghost'),A={x:(p.v?p.line:to)*100+6,y:(p.v?to:p.line)*100+6,width:(p.v?1:p.len)*100-12,height:(p.v?p.len:1)*100-12,visibility:'visible'};for(const k in A)g.setAttribute(k,A[k]);
+$('hint').onclick=()=>{if(won||drag)return;const used=save.hints[save.lv]||0;if(used>=HINTS){$('msg').textContent='No hints left on this level. Solve it to get them back.';return}save.hints[save.lv]=used+1;hinted=true;store();stats();const path=solve(ps,pos),[i,to]=path[0],p=ps[i],n=Math.abs(to-pos[i]);clearHint();els[i].classList.add('hint');const g=$('ghost'),A={x:(p.v?p.line:to)*100+6,y:(p.v?to:p.line)*100+6,width:(p.v?1:p.len)*100-12,height:(p.v?p.len:1)*100-12,visibility:'visible'};for(const k in A)g.setAttribute(k,A[k]);
   $('msg').textContent=`Slide ${name(i)} ${n} ${n>1?'spaces':'space'} ${p.v?(to<pos[i]?'up':'down'):(to<pos[i]?'left':'right')}. ${path.length} ${path.length>1?'moves':'move'} to go from here.`};
-$('levels').onclick=e=>{const b=e.target.closest('button');if(b&&!drag)load(+b.dataset.l)};
-$('next').onclick=()=>load((save.lv+1)%LEVELS.length);
-const start=d=>load(LEVELS[d&&d.lv]?d.lv:LEVELS[save.lv]?save.lv:0,d&&d.hist);
+$('levels').onclick=e=>{const b=e.target.closest('button');if(b&&!drag&&isOpen(+b.dataset.l))load(+b.dataset.l)};
+$('next').onclick=()=>load(failed?save.lv:(save.lv+1)%LEVELS.length);
+const start=d=>{let lv=LEVELS[d&&d.lv]?d.lv:LEVELS[save.lv]?save.lv:0;if(!isOpen(lv))lv=0;load(lv,d&&d.hist)};
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>({lv:save.lv,hist}));
 if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
