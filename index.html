@@ -99,9 +99,9 @@ const isOpen=i=>!i||!!save.best[i-1]||!!save.best[i];
 const fmt=s=>`${s/60|0}:${String(s%60).padStart(2,'0')}`;
 const stopTimer=()=>{clearInterval(timer);timer=null};
 // Sound effects, made in code with the Web Audio API so there are no sound files.
-const sfx=(()=>{let ac=null,nb=null;
-  const ctx=()=>{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ac=new A();nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}if(ac.state==='suspended')ac.resume();return ac};
-  const env=(c,t,dur,vol)=>{const g=c.createGain();g.gain.setValueAtTime(1e-4,t);g.gain.exponentialRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(1e-4,t+dur);g.connect(c.destination);return g};
+const sfx=(()=>{let ac=null,nb=null,out=null;
+  const ctx=()=>{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ac=new A();out=ac.createGain();out.gain.value=2.5;const lim=ac.createDynamicsCompressor();lim.threshold.value=-6;lim.ratio.value=12;out.connect(lim);lim.connect(ac.destination);nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}if(ac.state==='suspended')ac.resume();return ac};
+  const env=(c,t,dur,vol)=>{const g=c.createGain();g.gain.setValueAtTime(1e-4,t);g.gain.exponentialRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(1e-4,t+dur);g.connect(out);return g};
   const tone=(c,t,f,dur,vol,type='sine',to=f)=>{const o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(to!==f)o.frequency.exponentialRampToValueAtTime(to,t+dur);o.connect(env(c,t,dur,vol));o.start(t);o.stop(t+dur+.05)};
   const wash=(c,t,dur,vol,f,to)=>{const s=c.createBufferSource(),b=c.createBiquadFilter();s.buffer=nb;b.type='bandpass';b.Q.value=1.2;b.frequency.setValueAtTime(f,t);b.frequency.exponentialRampToValueAtTime(to,t+dur);s.connect(b);b.connect(env(c,t,dur,vol));s.start(t);s.stop(t+dur+.05)};
   const S={
